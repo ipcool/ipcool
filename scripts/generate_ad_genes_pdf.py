@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Generate a categorized PDF of Alzheimer-related genes from INSF Project 4026116."""
+"""Generate a categorized PDF of Alzheimer-related genes from INSF Project 4026116.
+Version 2 — official gene names, measured INSF panel behavior, literature anchors."""
+
+import sys
+sys.path.insert(0, "/workspace/scripts")
+from ad_panel_data import GENES as PANEL
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
@@ -748,11 +753,31 @@ def section_banner(title, color, styles, width):
     return t
 
 
+PANEL_BY_SYMBOL = {g["symbol"]: g for g in PANEL}
+
+
+def panel_line(symbol):
+    p = PANEL_BY_SYMBOL.get(symbol)
+    if not p:
+        return ""
+    def fmt(vals, call):
+        v = vals[-1]
+        mark = {"up": "*", "down": "*"}.get(call, "ns")
+        arrow = "↑" if call.startswith("up") else ("↓" if call.startswith("down") else "→")
+        return f"{v:.2f}{arrow}({mark})"
+    return (
+        f"<b>INSF 4026116 panel (measured):</b> OA {p['oa'][1]:.2f} ({p['sig_oa']['OA vs DMSO']}); "
+        f"v-CypA {p['vc'][2]:.2f} ({p['sig_vc']['Control vs v-CypA']} vs Control); "
+        f"CypA(WT) {p['wt'][2]:.2f} ({p['sig_wt']['Control vs WT']} vs Control)."
+    )
+
+
 def gene_block(gene, styles, width):
     phys_label = Paragraph("Physiology (health)", styles["LabelPhys"])
     phys = Paragraph(gene["physiology"], styles["CellText"])
     path_label = Paragraph("Pathology (Alzheimer disease)", styles["LabelPath"])
     path = Paragraph(gene["pathology"], styles["CellText"])
+    panel = Paragraph(panel_line(gene["symbol"]), styles["CellText"])
 
     inner = Table(
         [
@@ -762,6 +787,7 @@ def gene_block(gene, styles, width):
             [phys],
             [path_label],
             [path],
+            [panel],
         ],
         colWidths=[width - 12],
     )
@@ -770,6 +796,7 @@ def gene_block(gene, styles, width):
             [
                 ("BACKGROUND", (0, 2), (-1, 3), PHYSIO_BG),
                 ("BACKGROUND", (0, 4), (-1, 5), PATH_BG),
+                ("BACKGROUND", (0, 6), (-1, 6), colors.HexColor("#EEF2F5")),
                 ("LEFTPADDING", (0, 0), (-1, -1), 6),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 6),
                 ("TOPPADDING", (0, 0), (-1, -1), 3),
@@ -925,6 +952,24 @@ def build():
     story.append(Paragraph(integration, styles["BodyJust"]))
     story.append(Spacer(1, 0.4 * cm))
 
+    story.append(section_banner("Key literature anchors", HEADER_BG, styles, width))
+    story.append(Spacer(1, 0.25 * cm))
+    refs = [
+        "Kaneko M. et al. (2010) <i>J. Neurosci.</i> 30:3924 — “Loss of HRD1-mediated protein degradation causes amyloid precursor protein accumulation and amyloid-β generation”: HRD1 (SYVN1) ubiquitinates and degrades APP; HRD1 protein is reduced in AD cortex.",
+        "Kaneko M., Nomura Y. (2012) <i>J. Pharmacol. Sci.</i> — review: HRD1 as an ER-stress-related molecule in AD; insolubilization of HRD1 protein in AD brain.",
+        "(2024) <i>Glia</i> (doi:10.1002/glia.24345) — “The role of FUT8-catalyzed core fucosylation in Alzheimer's amyloid-β oligomer-induced activation of human microglia”: FUT8 upregulated in AD brain and 5xFAD microglia; FUT8 inhibition dampens Aβ-driven microglial activation.",
+        "(2021) <i>Sci. Rep.</i> (doi:10.1038/s41598-021-93085-z) — machine-learning brain-transcriptome analysis identifying FUT8 and GCNT4 among AD-predictive Golgi glycosylation genes.",
+        "(2025) <i>Signal Transduct. Target. Ther.</i> — “The role of ER-associated degradation and ER-phagy in health and disease”: SEL1L–HRD1 complex biology; OS9/XTP3-B lectins; Derlin and p97/VCP retrotranslocation machinery.",
+        "(2025) <i>Nat. Commun.</i> (doi:10.1038/s41467-025-61143-z) — “Structural insights into the human HRD1 ubiquitin ligase complex”: cryo-EM of the HRD1–SEL1L–XTP3B ERAD complex with Derlin engagement.",
+        "Selkoe D.J., Hardy J. (2016) <i>EMBO Mol. Med.</i> — amyloid-hypothesis framework; PSEN1 as the γ-secretase catalytic subunit and the major early-onset familial AD gene.",
+        "Scheper W., Hoozemans J.J. (2015) <i>Acta Neuropathol.</i> — unfolded protein response (PERK, ATF6, IRE1α) activation in AD brain.",
+        "Established vascular/neuroinflammatory literature — extracellular cyclophilin A (PPIA) signals through CD147 (EMMPRIN/BSG) to induce MMP-2/MMP-9; PPIL2 (cyclophilin 60) reported among altered UPS components in AD-related settings.",
+        "AD metabolomics/transport literature — MCT1/MCT4 (SLC16A1/A3) astrocyte–neuron lactate-shuttle disruption and brain hypometabolism in Alzheimer disease.",
+    ]
+    for r in refs:
+        story.append(Paragraph(f"• {r}", styles["BodyJust"]))
+
+    story.append(Spacer(1, 0.3 * cm))
     notes = (
         "<b>Notes &amp; nomenclature.</b> Gene symbols follow common AD/"
         "cell-biology usage in the source PCR report: HRD1 = SYVN1; SEL1 = SEL1L; "
@@ -934,7 +979,9 @@ def build():
         "synthesize established physiology and peer-reviewed AD associations "
         "(HRD1–APP ERAD; FUT8 microglial core fucosylation; PSEN1 γ-secretase; "
         "UPR in AD; CypA–CD147–MMP axis) with the experimental context of "
-        "INSF Project No. 4026116."
+        "INSF Project No. 4026116. The “INSF panel (measured)” line inside each "
+        "gene card reports pixel-measured fold changes from the companion "
+        "document <i>AD_Three_Models_Graph_Assessment.pdf</i>."
     )
     story.append(Paragraph(notes, styles["BodyJust"]))
     story.append(Spacer(1, 0.5 * cm))
