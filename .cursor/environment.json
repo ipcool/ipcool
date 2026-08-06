@@ -1,4 +1,5 @@
 {
   "name": "ipcool",
-  "install": "pip install -r requirements.txt && mkdir -p output"
+  "install": "pip install -r requirements.txt",
+  "start": "mkdir -p output"
 }
